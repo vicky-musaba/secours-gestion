@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     // Format date for SQL query
     const dateStr = reportDate.toISOString().split('T')[0];
 
-    // Get today's invoices
+    // Get today's invoices count by status
     const invoicesQuery = `
       SELECT
         COUNT(*) as total_invoices,
@@ -45,9 +45,7 @@ export async function GET(request: NextRequest) {
         COUNT(*) FILTER (WHERE status = 'sent') as sent_invoices,
         COUNT(*) FILTER (WHERE status = 'draft') as draft_invoices,
         COUNT(*) FILTER (WHERE status = 'validated') as validated_invoices,
-        COUNT(*) FILTER (WHERE status = 'rejected') as rejected_invoices,
-        COALESCE(SUM(final_amount), 0) as total_amount,
-        COALESCE(SUM(final_amount) FILTER (WHERE status = 'paid'), 0) as paid_amount
+        COUNT(*) FILTER (WHERE status = 'rejected') as rejected_invoices
       FROM invoices
       WHERE DATE(created_at) = $1
     `;
@@ -75,11 +73,10 @@ export async function GET(request: NextRequest) {
       return stats;
     };
 
-    // Get today's payments
+    // Get today's payments count
     const paymentsQuery = `
       SELECT
-        COUNT(*) as total_payments,
-        COALESCE(SUM(amount), 0) as total_amount
+        COUNT(*) as total_payments
       FROM payments
       WHERE DATE(payment_date) = $1
     `;

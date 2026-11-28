@@ -13,8 +13,6 @@ interface DailyReport {
     draft_invoices: number;
     validated_invoices: number;
     rejected_invoices: number;
-    total_amount: number;
-    paid_amount: number;
     by_currency: {
       CDF: { total_revenue: number; paid_revenue: number };
       USD: { total_revenue: number; paid_revenue: number };
@@ -23,7 +21,6 @@ interface DailyReport {
   };
   payments: {
     total_payments: number;
-    total_amount: number;
     by_currency: { CDF: number; USD: number };
     list: any[];
   };
