@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import * as XLSX from 'xlsx';
 
 interface DailyReport {
   date: string;
@@ -93,6 +94,72 @@ const ReportsPage = () => {
     }).format(amount);
   };
 
+  const exportToExcel = () => {
+    if (!report) return;
+
+    // Create workbook
+    const wb = XLSX.utils.book_new();
+
+    // Summary sheet
+    const summaryData = [
+      ['RAPPORT JOURNALIER', report.date],
+      [''],
+      ['STATISTIQUES DES FACTURES'],
+      ['Total factures', report.invoices.total_invoices],
+      ['Factures payées', report.invoices.paid_invoices],
+      ['Factures envoyées', report.invoices.sent_invoices],
+      ['Factures validées', report.invoices.validated_invoices],
+      ['Brouillons', report.invoices.draft_invoices],
+      ['Factures rejetées', report.invoices.rejected_invoices],
+      [''],
+      ['REVENUS PAR DEVISE'],
+      ['Devise', 'Total', 'Payé'],
+      ['CDF', report.invoices.by_currency.CDF.total_revenue, report.invoices.by_currency.CDF.paid_revenue],
+      ['USD', report.invoices.by_currency.USD.total_revenue, report.invoices.by_currency.USD.paid_revenue],
+      [''],
+      ['STATISTIQUES DES PAIEMENTS'],
+      ['Total paiements', report.payments.total_payments],
+      ['Montant CDF', report.payments.by_currency.CDF],
+      ['Montant USD', report.payments.by_currency.USD],
+    ];
+    const summaryWs = XLSX.utils.aoa_to_sheet(summaryData);
+    XLSX.utils.book_append_sheet(wb, summaryWs, 'Résumé');
+
+    // Invoices sheet
+    const invoicesData = [
+      ['N° Facture', 'Client', 'Montant', 'Devise', 'Statut', 'Date'],
+      ...report.invoices.list.map((invoice: any) => [
+        invoice.invoice_number,
+        invoice.client_name,
+        invoice.final_amount,
+        invoice.currency,
+        invoice.status,
+        new Date(invoice.created_at).toLocaleDateString('fr-FR')
+      ])
+    ];
+    const invoicesWs = XLSX.utils.aoa_to_sheet(invoicesData);
+    XLSX.utils.book_append_sheet(wb, invoicesWs, 'Factures');
+
+    // Payments sheet
+    const paymentsData = [
+      ['N° Facture', 'Client', 'Montant', 'Devise', 'Méthode', 'Date'],
+      ...report.payments.list.map((payment: any) => [
+        payment.invoice_number,
+        payment.client_name,
+        payment.amount,
+        payment.currency,
+        payment.payment_method,
+        new Date(payment.payment_date).toLocaleDateString('fr-FR')
+      ])
+    ];
+    const paymentsWs = XLSX.utils.aoa_to_sheet(paymentsData);
+    XLSX.utils.book_append_sheet(wb, paymentsWs, 'Paiements');
+
+    // Generate and download file
+    const fileName = `rapport_journalier_${report.date}.xlsx`;
+    XLSX.writeFile(wb, fileName);
+  };
+
   if (loading) return <div className="min-h-screen bg-gray-100 p-6">Chargement...</div>;
 
   return (
@@ -138,6 +205,18 @@ const ReportsPage = () => {
             {/* Report Display */}
             {report && (
               <div className="space-y-6">
+                <div className="flex justify-end">
+                  <button
+                    onClick={exportToExcel}
+                    className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center gap-2"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Exporter en Excel
+                  </button>
+                </div>
+
                 {/* Invoice Summary */}
                 <div className="bg-white rounded-xl shadow-md p-6">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">
