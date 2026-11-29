@@ -52,6 +52,8 @@ const InvoicesPage = () => {
   const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searchDate, setSearchDate] = useState('');
   const [formData, setFormData] = useState({
     client_name: '',
     phone: '',
@@ -297,7 +299,7 @@ const InvoicesPage = () => {
 
   const getItemsSummary = (items: InvoiceItem[] | undefined) => {
     if (!items || items.length === 0) return '-';
-    
+
     const itemNames = items.map(item => {
       if (services.length > 0) {
         const service = services.find(s => s.id === item.service_id);
@@ -306,7 +308,7 @@ const InvoicesPage = () => {
         return item.service_name || `Service #${item.service_id}`;
       }
     });
-    
+
     if (itemNames.length === 1) {
       return itemNames[0];
     } else if (itemNames.length === 2) {
@@ -315,6 +317,17 @@ const InvoicesPage = () => {
       return `${itemNames[0]}, ${itemNames[1]} +${itemNames.length - 2}`;
     }
   };
+
+  const filteredInvoices = invoices.filter(invoice => {
+    const matchesSearchTerm = searchTerm === '' ||
+      invoice.client_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      invoice.invoice_number.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const matchesDate = searchDate === '' ||
+      new Date(invoice.created_at).toISOString().split('T')[0] === searchDate;
+
+    return matchesSearchTerm && matchesDate;
+  });
 
   if (loading) return <div className="min-h-screen bg-gray-100 p-6">Chargement...</div>;
 
@@ -328,9 +341,9 @@ const InvoicesPage = () => {
 
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
           {user?.role === 'infographe' && (
-            <button 
+            <button
               onClick={() => { setShowForm(true); setEditingInvoice(null); setFormData({ client_name: '', phone: '', items: [] }); }}
-              className="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium"
+              className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
             >
               Nouvelle facture
             </button>
@@ -349,7 +362,7 @@ const InvoicesPage = () => {
                       value={formData.client_name} 
                       onChange={handleInputChange} 
                       required
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                   <div>
@@ -359,7 +372,7 @@ const InvoicesPage = () => {
                       name="phone" 
                       value={formData.phone} 
                       onChange={handleInputChange}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                   </div>
                 </div>
@@ -372,7 +385,7 @@ const InvoicesPage = () => {
                         name={`items[${index}].service_id`}
                         value={item.service_id}
                         onChange={e => updateItem(index, 'service_id', parseInt(e.target.value))}
-                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value={0}>Sélectionner un service</option>
                         {services.map((service: Service) => (
@@ -387,7 +400,7 @@ const InvoicesPage = () => {
                         value={item.quantity}
                         onChange={e => updateItem(index, 'quantity', parseInt(e.target.value))}
                         min="1"
-                        className="w-24 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        className="w-24 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="Qté"
                       />
                       <input
@@ -396,7 +409,7 @@ const InvoicesPage = () => {
                         name={`items[${index}].unit_price`}
                         value={item.unit_price}
                         onChange={e => updateItem(index, 'unit_price', parseFloat(e.target.value))}
-                        className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        className="w-32 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                         placeholder="Prix (CDF)"
                       />
                       <button
@@ -411,16 +424,16 @@ const InvoicesPage = () => {
                   <button
                     type="button"
                     onClick={addItem}
-                    className="px-3 py-1 bg-primary-600 text-white rounded hover:bg-primary-700 transition-colors text-sm"
+                    className="px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors text-sm"
                   >
                     + Ajouter un article
                   </button>
                 </div>
 
                 <div className="flex gap-3">
-                  <button 
-                    type="submit" 
-                    className="px-6 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors font-medium"
+                  <button
+                    type="submit"
+                    className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
                   >
                     {editingInvoice ? 'Mettre à jour' : 'Créer'}
                   </button>
@@ -441,11 +454,44 @@ const InvoicesPage = () => {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
             <h1 className="text-2xl font-bold text-gray-900">Factures</h1>
             {user?.role === 'infographe' && (
-              <button 
+              <button
                 onClick={() => { setShowForm(true); setEditingInvoice(null); setFormData({ client_name: '', phone: '', items: [] }); }}
-                className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               >
                 Nouvelle facture
+              </button>
+            )}
+          </div>
+
+          {/* Search Bar */}
+          <div className="bg-white rounded-xl shadow-md p-4 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Rechercher par client ou numéro</label>
+                <input
+                  type="text"
+                  placeholder="Nom du client ou numéro de facture..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Filtrer par date</label>
+                <input
+                  type="date"
+                  value={searchDate}
+                  onChange={(e) => setSearchDate(e.target.value)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+              </div>
+            </div>
+            {(searchTerm || searchDate) && (
+              <button
+                onClick={() => { setSearchTerm(''); setSearchDate(''); }}
+                className="mt-3 text-sm text-blue-600 hover:text-blue-800"
+              >
+                Réinitialiser les filtres
               </button>
             )}
           </div>
@@ -466,7 +512,7 @@ const InvoicesPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {invoices.map(invoice => (
+                {filteredInvoices.map(invoice => (
                   <tr key={invoice.id} className="border-b border-gray-200 last:border-b-0 hover:bg-gray-50">
                     <td className="px-4 py-3">{invoice.invoice_number}</td>
                     <td className="px-4 py-3">{invoice.client_name}</td>
@@ -589,14 +635,14 @@ const InvoicesPage = () => {
                 type="number"
                 defaultValue={selectedInvoice.final_amount}
                 id="paymentAmount"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-700 mb-2">Méthode de paiement</label>
               <select
                 id="paymentMethod"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
                 <option value="cash">Espèces</option>
                 <option value="card">Carte</option>
@@ -609,7 +655,7 @@ const InvoicesPage = () => {
               <input
                 type="text"
                 id="paymentReference"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               />
             </div>
             <div className="flex justify-end space-x-3">
