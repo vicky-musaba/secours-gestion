@@ -496,7 +496,7 @@ const InvoicesPage = () => {
             )}
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{ overflowX: 'scroll' }}>
             <table className="w-full table-auto">
               <thead>
                 <tr className="bg-gray-50">
