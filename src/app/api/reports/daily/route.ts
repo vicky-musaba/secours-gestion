@@ -55,19 +55,27 @@ export async function GET(request: NextRequest) {
 
     // Get revenue by currency for date range - use items currency
     const revenueByCurrencyQuery = `
+      WITH invoice_currencies AS (
+        SELECT
+          id,
+          final_amount,
+          status,
+          COALESCE(
+            CASE
+              WHEN (items->0->>'currency') IS NOT NULL THEN (items->0->>'currency')
+              ELSE currency
+            END,
+            'CDF'
+          ) as item_currency
+        FROM invoices
+        WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
+      )
       SELECT
-        COALESCE(
-          CASE
-            WHEN (items->0->>'currency') IS NOT NULL THEN (items->0->>'currency')
-            ELSE currency
-          END,
-          'CDF'
-        ) as currency,
+        item_currency as currency,
         COALESCE(SUM(final_amount), 0) as total_revenue,
         COALESCE(SUM(final_amount) FILTER (WHERE status = 'paid'), 0) as paid_revenue
-      FROM invoices
-      WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
-      GROUP BY currency
+      FROM invoice_currencies
+      GROUP BY item_currency
     `;
     const revenueByCurrencyResult = await pool.query(revenueByCurrencyQuery, [startDate, endDate]);
 
