@@ -5,7 +5,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import * as XLSX from 'xlsx';
 
 interface DailyReport {
-  date: string;
+  start_date: string;
+  end_date: string;
   invoices: {
     total_invoices: number;
     paid_invoices: number;
@@ -30,7 +31,8 @@ const ReportsPage = () => {
   const { user, token } = useAuth();
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
   const [report, setReport] = useState<DailyReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +75,7 @@ const ReportsPage = () => {
     setReportLoading(true);
     setError(null);
     try {
-      const data = await apiCall(`/api/reports/daily?date=${selectedDate}`);
+      const data = await apiCall(`/api/reports/daily?start_date=${startDate}&end_date=${endDate}`);
       setReport(data);
     } catch (err: any) {
       setError(err.message || 'Erreur lors de la génération du rapport');
@@ -99,7 +101,7 @@ const ReportsPage = () => {
 
     // Summary sheet
     const summaryData = [
-      ['RAPPORT JOURNALIER', report.date],
+      ['RAPPORT', `Du ${report.start_date} au ${report.end_date}`],
       [''],
       ['STATISTIQUES DES FACTURES'],
       ['Total factures', report.invoices.total_invoices],
@@ -135,6 +137,21 @@ const ReportsPage = () => {
       ])
     ];
     const invoicesWs = XLSX.utils.aoa_to_sheet(invoicesData);
+
+    // Add total row for invoices by currency
+    const cdfInvoicesTotal = report.invoices.list
+      .filter((inv: any) => inv.currency === 'CDF')
+      .reduce((sum: number, inv: any) => sum + inv.final_amount, 0);
+    const usdInvoicesTotal = report.invoices.list
+      .filter((inv: any) => inv.currency === 'USD')
+      .reduce((sum: number, inv: any) => sum + inv.final_amount, 0);
+
+    XLSX.utils.sheet_add_aoa(invoicesWs, [
+      ['', '', '', '', '', ''],
+      ['', '', 'Total CDF:', cdfInvoicesTotal, 'CDF', ''],
+      ['', '', 'Total USD:', usdInvoicesTotal, 'USD', ''],
+    ], { origin: -1 });
+
     XLSX.utils.book_append_sheet(wb, invoicesWs, 'Factures');
 
     // Payments sheet
@@ -150,10 +167,25 @@ const ReportsPage = () => {
       ])
     ];
     const paymentsWs = XLSX.utils.aoa_to_sheet(paymentsData);
+
+    // Add total row for payments by currency
+    const cdfPaymentsTotal = report.payments.list
+      .filter((pay: any) => pay.currency === 'CDF')
+      .reduce((sum: number, pay: any) => sum + pay.amount, 0);
+    const usdPaymentsTotal = report.payments.list
+      .filter((pay: any) => pay.currency === 'USD')
+      .reduce((sum: number, pay: any) => sum + pay.amount, 0);
+
+    XLSX.utils.sheet_add_aoa(paymentsWs, [
+      ['', '', '', '', '', ''],
+      ['', '', 'Total CDF:', cdfPaymentsTotal, 'CDF', ''],
+      ['', '', 'Total USD:', usdPaymentsTotal, 'USD', ''],
+    ], { origin: -1 });
+
     XLSX.utils.book_append_sheet(wb, paymentsWs, 'Paiements');
 
     // Generate and download file
-    const fileName = `rapport_journalier_${report.date}.xlsx`;
+    const fileName = `rapport_${report.start_date}_${report.end_date}.xlsx`;
     XLSX.writeFile(wb, fileName);
   };
 
@@ -171,26 +203,39 @@ const ReportsPage = () => {
           <div className="space-y-6">
             {/* Report Generator */}
             <div className="bg-white rounded-xl shadow-md p-6">
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">Générer un rapport journalier</h2>
-              <div className="flex gap-4 items-end">
-                <div className="flex-1">
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">Générer un rapport</h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Date du rapport
+                    Date début
                   </label>
                   <input
                     type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
                 </div>
-                <button
-                  onClick={generateReport}
-                  disabled={reportLoading}
-                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
-                >
-                  {reportLoading ? 'Génération...' : 'Générer le rapport'}
-                </button>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Date fin
+                  </label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    onClick={generateReport}
+                    disabled={reportLoading}
+                    className="w-full px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {reportLoading ? 'Génération...' : 'Générer le rapport'}
+                  </button>
+                </div>
               </div>
               {error && (
                 <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700">
@@ -217,7 +262,7 @@ const ReportsPage = () => {
                 {/* Invoice Summary */}
                 <div className="bg-white rounded-xl shadow-md p-6">
                   <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                    Résumé des factures - {report.date}
+                    Résumé des factures - {report.start_date} au {report.end_date}
                   </h3>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
                     <div className="bg-blue-50 p-4 rounded-lg">

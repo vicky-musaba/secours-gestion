@@ -31,13 +31,15 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const dateParam = searchParams.get('date');
-    const reportDate = dateParam ? new Date(dateParam) : new Date();
+    const startDateParam = searchParams.get('start_date');
+    const endDateParam = searchParams.get('end_date');
 
-    // Format date for SQL query
-    const dateStr = reportDate.toISOString().split('T')[0];
+    // Default to today if no dates provided
+    const today = new Date().toISOString().split('T')[0];
+    const startDate = startDateParam || today;
+    const endDate = endDateParam || today;
 
-    // Get today's invoices count by status
+    // Get invoices count by status for date range
     const invoicesQuery = `
       SELECT
         COUNT(*) as total_invoices,
@@ -47,21 +49,21 @@ export async function GET(request: NextRequest) {
         COUNT(*) FILTER (WHERE status = 'validated') as validated_invoices,
         COUNT(*) FILTER (WHERE status = 'rejected') as rejected_invoices
       FROM invoices
-      WHERE DATE(created_at) = $1
+      WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
     `;
-    const invoicesResult = await pool.query(invoicesQuery, [dateStr]);
+    const invoicesResult = await pool.query(invoicesQuery, [startDate, endDate]);
 
-    // Get revenue by currency
+    // Get revenue by currency for date range
     const revenueByCurrencyQuery = `
       SELECT
         currency,
         COALESCE(SUM(final_amount), 0) as total_revenue,
         COALESCE(SUM(final_amount) FILTER (WHERE status = 'paid'), 0) as paid_revenue
       FROM invoices
-      WHERE DATE(created_at) = $1
+      WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
       GROUP BY currency
     `;
-    const revenueByCurrencyResult = await pool.query(revenueByCurrencyQuery, [dateStr]);
+    const revenueByCurrencyResult = await pool.query(revenueByCurrencyQuery, [startDate, endDate]);
 
     const formatCurrencyStats = (results: any[]) => {
       const stats = { CDF: { total_revenue: 0, paid_revenue: 0 }, USD: { total_revenue: 0, paid_revenue: 0 } };
@@ -74,25 +76,25 @@ export async function GET(request: NextRequest) {
       return stats;
     };
 
-    // Get today's payments count
+    // Get payments count for date range
     const paymentsQuery = `
       SELECT
         COUNT(*) as total_payments
       FROM payments
-      WHERE DATE(payment_date) = $1
+      WHERE DATE(payment_date) >= $1 AND DATE(payment_date) <= $2
     `;
-    const paymentsResult = await pool.query(paymentsQuery, [dateStr]);
+    const paymentsResult = await pool.query(paymentsQuery, [startDate, endDate]);
 
-    // Get payments by currency
+    // Get payments by currency for date range
     const paymentsByCurrencyQuery = `
       SELECT
         p.currency,
         COALESCE(SUM(p.amount), 0) as total_amount
       FROM payments p
-      WHERE DATE(p.payment_date) = $1
+      WHERE DATE(p.payment_date) >= $1 AND DATE(p.payment_date) <= $2
       GROUP BY p.currency
     `;
-    const paymentsByCurrencyResult = await pool.query(paymentsByCurrencyQuery, [dateStr]);
+    const paymentsByCurrencyResult = await pool.query(paymentsByCurrencyQuery, [startDate, endDate]);
 
     const formatPaymentsByCurrency = (results: any[]) => {
       const stats = { CDF: 0, USD: 0 };
@@ -104,7 +106,7 @@ export async function GET(request: NextRequest) {
       return stats;
     };
 
-    // Get detailed invoice list for the day
+    // Get detailed invoice list for date range
     const invoiceListQuery = `
       SELECT
         id,
@@ -117,12 +119,12 @@ export async function GET(request: NextRequest) {
         created_at,
         infographer_id
       FROM invoices
-      WHERE DATE(created_at) = $1
+      WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
       ORDER BY created_at DESC
     `;
-    const invoiceListResult = await pool.query(invoiceListQuery, [dateStr]);
+    const invoiceListResult = await pool.query(invoiceListQuery, [startDate, endDate]);
 
-    // Get detailed payment list for the day
+    // Get detailed payment list for date range
     const paymentListQuery = `
       SELECT
         p.id,
@@ -134,10 +136,10 @@ export async function GET(request: NextRequest) {
         i.client_name
       FROM payments p
       JOIN invoices i ON p.invoice_id = i.id
-      WHERE DATE(p.payment_date) = $1
+      WHERE DATE(p.payment_date) >= $1 AND DATE(p.payment_date) <= $2
       ORDER BY p.payment_date DESC
     `;
-    const paymentListResult = await pool.query(paymentListQuery, [dateStr]);
+    const paymentListResult = await pool.query(paymentListQuery, [startDate, endDate]);
 
     // Normalize currency in invoice list
     const normalizedInvoices = invoiceListResult.rows.map((invoice: any) => {
@@ -154,7 +156,8 @@ export async function GET(request: NextRequest) {
     });
 
     const report = {
-      date: dateStr,
+      start_date: startDate,
+      end_date: endDate,
       invoices: {
         ...invoicesResult.rows[0],
         by_currency: formatCurrencyStats(revenueByCurrencyResult.rows),
