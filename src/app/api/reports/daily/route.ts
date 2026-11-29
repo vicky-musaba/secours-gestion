@@ -53,10 +53,16 @@ export async function GET(request: NextRequest) {
     `;
     const invoicesResult = await pool.query(invoicesQuery, [startDate, endDate]);
 
-    // Get revenue by currency for date range
+    // Get revenue by currency for date range - use items currency
     const revenueByCurrencyQuery = `
       SELECT
-        currency,
+        COALESCE(
+          CASE
+            WHEN (items->0->>'currency') IS NOT NULL THEN (items->0->>'currency')
+            ELSE currency
+          END,
+          'CDF'
+        ) as currency,
         COALESCE(SUM(final_amount), 0) as total_revenue,
         COALESCE(SUM(final_amount) FILTER (WHERE status = 'paid'), 0) as paid_revenue
       FROM invoices
@@ -117,7 +123,8 @@ export async function GET(request: NextRequest) {
         currency,
         status,
         created_at,
-        infographer_id
+        infographer_id,
+        items
       FROM invoices
       WHERE DATE(created_at) >= $1 AND DATE(created_at) <= $2
       ORDER BY created_at DESC
@@ -141,11 +148,26 @@ export async function GET(request: NextRequest) {
     `;
     const paymentListResult = await pool.query(paymentListQuery, [startDate, endDate]);
 
-    // Normalize currency in invoice list
+    // Normalize currency in invoice list - use currency from items if available
     const normalizedInvoices = invoiceListResult.rows.map((invoice: any) => {
-      const currencyStr = (invoice.currency || '').toString().toUpperCase().trim();
-      const normalizedCurrency = currencyStr === 'USD' || currencyStr === '$' || currencyStr === 'DOLLAR' ? 'USD' : 'CDF';
-      return { ...invoice, currency: normalizedCurrency };
+      let invoiceCurrency = invoice.currency || 'CDF';
+
+      // Try to get currency from items if invoice currency is CDF
+      if (invoiceCurrency === 'CDF' && invoice.items) {
+        try {
+          const items = typeof invoice.items === 'string' ? JSON.parse(invoice.items) : invoice.items;
+          if (Array.isArray(items) && items.length > 0 && items[0].currency) {
+            const itemCurrency = items[0].currency.toString().toUpperCase().trim();
+            if (itemCurrency === 'USD' || itemCurrency === '$' || itemCurrency === 'DOLLAR') {
+              invoiceCurrency = 'USD';
+            }
+          }
+        } catch (e) {
+          console.error('Error parsing items:', e);
+        }
+      }
+
+      return { ...invoice, currency: invoiceCurrency };
     });
 
     // Normalize currency in payment list
