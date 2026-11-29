@@ -66,7 +66,8 @@ export async function GET(request: NextRequest) {
     const formatCurrencyStats = (results: any[]) => {
       const stats = { CDF: { total_revenue: 0, paid_revenue: 0 }, USD: { total_revenue: 0, paid_revenue: 0 } };
       results.forEach(row => {
-        const currency = row.currency === 'USD' || row.currency === '$' ? 'USD' : 'CDF';
+        const currencyStr = (row.currency || '').toString().toUpperCase().trim();
+        const currency = currencyStr === 'USD' || currencyStr === '$' || currencyStr === 'DOLLAR' ? 'USD' : 'CDF';
         stats[currency].total_revenue = parseFloat(row.total_revenue) || 0;
         stats[currency].paid_revenue = parseFloat(row.paid_revenue) || 0;
       });
@@ -96,7 +97,8 @@ export async function GET(request: NextRequest) {
     const formatPaymentsByCurrency = (results: any[]) => {
       const stats = { CDF: 0, USD: 0 };
       results.forEach(row => {
-        const currency = row.currency === 'USD' || row.currency === '$' ? 'USD' : 'CDF';
+        const currencyStr = (row.currency || '').toString().toUpperCase().trim();
+        const currency = currencyStr === 'USD' || currencyStr === '$' || currencyStr === 'DOLLAR' ? 'USD' : 'CDF';
         stats[currency] = parseFloat(row.total_amount) || 0;
       });
       return stats;
@@ -137,17 +139,31 @@ export async function GET(request: NextRequest) {
     `;
     const paymentListResult = await pool.query(paymentListQuery, [dateStr]);
 
+    // Normalize currency in invoice list
+    const normalizedInvoices = invoiceListResult.rows.map((invoice: any) => {
+      const currencyStr = (invoice.currency || '').toString().toUpperCase().trim();
+      const normalizedCurrency = currencyStr === 'USD' || currencyStr === '$' || currencyStr === 'DOLLAR' ? 'USD' : 'CDF';
+      return { ...invoice, currency: normalizedCurrency };
+    });
+
+    // Normalize currency in payment list
+    const normalizedPayments = paymentListResult.rows.map((payment: any) => {
+      const currencyStr = (payment.currency || '').toString().toUpperCase().trim();
+      const normalizedCurrency = currencyStr === 'USD' || currencyStr === '$' || currencyStr === 'DOLLAR' ? 'USD' : 'CDF';
+      return { ...payment, currency: normalizedCurrency };
+    });
+
     const report = {
       date: dateStr,
       invoices: {
         ...invoicesResult.rows[0],
         by_currency: formatCurrencyStats(revenueByCurrencyResult.rows),
-        list: invoiceListResult.rows
+        list: normalizedInvoices
       },
       payments: {
         ...paymentsResult.rows[0],
         by_currency: formatPaymentsByCurrency(paymentsByCurrencyResult.rows),
-        list: paymentListResult.rows
+        list: normalizedPayments
       }
     };
 
